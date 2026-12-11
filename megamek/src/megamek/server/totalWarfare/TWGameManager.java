@@ -6635,7 +6635,7 @@ public class TWGameManager extends AbstractGameManager {
     boolean checkMASCFailure(Entity entity, MovePath md) {
         HashMap<Integer, List<CriticalSlot>> crits = new HashMap<>();
         Vector<Report> vReport = new Vector<>();
-        if (entity.checkForMASCFailure(md, vReport, crits)) {
+        if (entity.checkForMASCFailure(md, vReport)) {
             boolean mascFailure = true;
             // Check to see if the pilot can reroll due to Edge
             if (entity.shouldUseEdge(OptionsConstants.EDGE_WHEN_MASC_FAILS)) {
@@ -6656,7 +6656,7 @@ public class TWGameManager extends AbstractGameManager {
                 masc_report.add(entity.getCrew().getOptions().intOption(OptionsConstants.EDGE));
                 vReport.addElement(masc_report);
                 // Recheck MASC failure
-                if (!entity.checkForMASCFailure(md, vReport, crits)) {
+                if (!entity.checkForMASCFailure(md, vReport)) {
                     // The reroll passed, don't process the failure
                     mascFailure = false;
                     addReport(vReport);
@@ -6664,6 +6664,8 @@ public class TWGameManager extends AbstractGameManager {
             }
             // Check for failure and process it
             if (mascFailure) {
+                // Only now, with any Edge reroll spent, roll what the failure does
+                entity.resolveMASCFailure(vReport, crits);
                 addReport(vReport);
                 ApplyMASCOrSuperchargerCriticalSlots(entity, md, crits);
                 return true;
@@ -6685,7 +6687,7 @@ public class TWGameManager extends AbstractGameManager {
     boolean checkSuperchargerFailure(Entity entity, MovePath md) {
         HashMap<Integer, List<CriticalSlot>> crits = new HashMap<>();
         Vector<Report> vReport = new Vector<>();
-        if (entity.checkForSuperchargerFailure(md, vReport, crits)) {
+        if (entity.checkForSuperchargerFailure(md, vReport)) {
             boolean superchargerFailure = true;
             // Check to see if the pilot can reroll due to Edge
             if (entity.shouldUseEdge(OptionsConstants.EDGE_WHEN_MASC_FAILS)) {
@@ -6706,7 +6708,7 @@ public class TWGameManager extends AbstractGameManager {
                 supercharger_report.add(entity.getCrew().getOptions().intOption(OptionsConstants.EDGE));
                 vReport.addElement(supercharger_report);
                 // Recheck Supercharger failure
-                if (!entity.checkForSuperchargerFailure(md, vReport, crits)) {
+                if (!entity.checkForSuperchargerFailure(md, vReport)) {
                     // The reroll passed, don't process the failure
                     superchargerFailure = false;
                     addReport(vReport);
@@ -6714,6 +6716,8 @@ public class TWGameManager extends AbstractGameManager {
             }
             // Check for failure and process it
             if (superchargerFailure) {
+                // Only now, with any Edge reroll spent, roll what the failure does
+                entity.resolveSuperchargerFailure(vReport, crits);
                 addReport(vReport);
                 // If this is supercharger failure we need to damage the supercharger as well as
                 // the additional criticalSlots. For meks this requires the additional step of
