@@ -47,6 +47,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import jakarta.annotation.Nullable;
@@ -216,6 +217,18 @@ public class ScenarioGameRunner {
 
         Player watcherSlot = players.getFirst();
         CountDownLatch roundCounter = new CountDownLatch(roundsLimit);
+        // Counted on the server's own game as it enters the VICTORY phase. Once the bots are done with that phase the
+        // server resets the game for the lobby without waiting for the watcher, which is only an observer, so a count
+        // taken from a client event or after the game finds an empty board.
+        AtomicReference<GameResult> resultAtVictory = new AtomicReference<>();
+        game.addGameListener(new GameListenerAdapter() {
+            @Override
+            public void gamePhaseChange(GamePhaseChangeEvent event) {
+                if (event.getNewPhase() == GamePhase.VICTORY) {
+                    resultAtVictory.set(resultNow(true, watcherSlot.getTeam()));
+                }
+            }
+        });
 
         HeadlessClient watcher = new HeadlessClient(watcherSlot.getName(), LOCALHOST_IP, server.getPort());
         watcher.getGame().addGameListener(new GameListenerAdapter() {
@@ -269,10 +282,15 @@ public class ScenarioGameRunner {
         } else {
             logger.error("Scenario game timed out");
         }
-        return new GameResult(finished,
-              determineWinningTeam(game, playersAtGameStart, watcherSlot.getTeam()),
+        GameResult victoryResult = resultAtVictory.get();
+        return (victoryResult != null) ? victoryResult : resultNow(finished, watcherSlot.getTeam());
+    }
+
+    private GameResult resultNow(boolean isFinished, int watcherTeam) {
+        return new GameResult(isFinished,
+              determineWinningTeam(game, playersAtGameStart, watcherTeam),
               game.getCurrentRound(),
-              collectTeamStandings(game, playersAtGameStart, watcherSlot.getTeam()));
+              collectTeamStandings(game, playersAtGameStart, watcherTeam));
     }
 
     /**
