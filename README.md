@@ -1,5 +1,7 @@
 # MegaMek—TableTop BattleTech on your computer
 
+> **Personal fork.** This repository is part of Jason Schmetzer's personal fork of the MegaMek suite; the `personal` branch carries its changes. See [About this fork](https://github.com/jschmetzer/mekhq/blob/personal/docs/fork/README.md) and the [fork changelog](https://github.com/jschmetzer/mekhq/blob/personal/docs/fork/CHANGELOG.md).
+
 ## Table of Contents
 
 1. [About](#about)
