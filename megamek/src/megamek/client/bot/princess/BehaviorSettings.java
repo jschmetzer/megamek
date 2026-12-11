@@ -156,6 +156,7 @@ public class BehaviorSettings implements Serializable {
 
     private boolean forcedWithdrawal = true; // Will I follow the Forced Withdrawal rules?
     private boolean autoFlee = false; // Should I flee even if I'm not crippled?
+    private boolean retreatWhenLosing = false; // Should my whole force leave once it is losing the battle?
     private int selfPreservationIndex = 5; // How worried about enemy damage am I?
     private int fallShameIndex = 5; // How much do I want to avoid failed Piloting Rolls?
     private int hyperAggressionIndex = 5; // How close to I want to get to my enemies?
@@ -196,6 +197,7 @@ public class BehaviorSettings implements Serializable {
         copy.setRetreatEdge(getRetreatEdge());
         copy.setForcedWithdrawal(isForcedWithdrawal());
         copy.setAutoFlee(shouldAutoFlee());
+        copy.setRetreatWhenLosing(isRetreatWhenLosing());
         copy.setDescription(getDescription());
         copy.setFallShameIndex(getFallShameIndex());
         copy.setBraveryIndex(getBraveryIndex());
@@ -362,6 +364,22 @@ public class BehaviorSettings implements Serializable {
      */
     public void setAutoFlee(final boolean autoFlee) {
         this.autoFlee = autoFlee;
+    }
+
+    /**
+     * @return {@code true} if my whole force should leave the battlefield once it judges that it is losing. See
+     *       {@link ForceRetreatTracker}.
+     */
+    public boolean isRetreatWhenLosing() {
+        return retreatWhenLosing;
+    }
+
+    /**
+     * @param retreatWhenLosing {@code true} if my whole force should leave the battlefield once it judges that it is
+     *                          losing
+     */
+    public void setRetreatWhenLosing(final boolean retreatWhenLosing) {
+        this.retreatWhenLosing = retreatWhenLosing;
     }
 
     /**
@@ -1071,6 +1089,8 @@ public class BehaviorSettings implements Serializable {
                 setForcedWithdrawal(child.getTextContent());
             } else if ("autoFlee".equalsIgnoreCase(child.getNodeName())) {
                 setAutoFlee("true".equalsIgnoreCase(child.getTextContent()));
+            } else if ("retreatWhenLosing".equalsIgnoreCase(child.getNodeName())) {
+                setRetreatWhenLosing("true".equalsIgnoreCase(child.getTextContent()));
             } else if ("fallShameIndex".equalsIgnoreCase(child.getNodeName())) {
                 setFallShameIndex(child.getTextContent());
             } else if ("hyperAggressionIndex".equalsIgnoreCase(child.getNodeName())) {
@@ -1163,6 +1183,10 @@ public class BehaviorSettings implements Serializable {
             final Element autoFleeNode = doc.createElement("autoFlee");
             autoFleeNode.setTextContent("" + shouldAutoFlee());
             behavior.appendChild(autoFleeNode);
+
+            final Element retreatWhenLosingNode = doc.createElement("retreatWhenLosing");
+            retreatWhenLosingNode.setTextContent("" + isRetreatWhenLosing());
+            behavior.appendChild(retreatWhenLosingNode);
 
             final Element fallShameNode = doc.createElement("fallShameIndex");
             fallShameNode.setTextContent("" + getFallShameIndex());
@@ -1257,6 +1281,7 @@ public class BehaviorSettings implements Serializable {
         out.append("\n\t Retreat Edge: ").append(getRetreatEdge());
         out.append("\n\t Forced Withdrawal: ").append(isForcedWithdrawal());
         out.append("\n\t Flee: ").append(autoFlee);
+        out.append("\n\t Retreat When Losing: ").append(retreatWhenLosing);
         out.append("\n\t Self Preservation: ").append(getSelfPreservationIndex()).append(":")
               .append(getSelfPreservationValue(getSelfPreservationIndex()));
         out.append("\n\t Hyper Aggression: ").append(getHyperAggressionIndex()).append(":")
@@ -1301,6 +1326,9 @@ public class BehaviorSettings implements Serializable {
 
         final BehaviorSettings that = (BehaviorSettings) o;
         if (autoFlee != that.autoFlee) {
+            return false;
+        }
+        if (retreatWhenLosing != that.retreatWhenLosing) {
             return false;
         } else if (braveryIndex != that.braveryIndex) {
             return false;
@@ -1353,6 +1381,7 @@ public class BehaviorSettings implements Serializable {
         int result = description.hashCode();
         result = 31 * result + (forcedWithdrawal ? 1 : 0);
         result = 31 * result + (autoFlee ? 1 : 0);
+        result = 31 * result + (retreatWhenLosing ? 1 : 0);
         result = 31 * result + selfPreservationIndex;
         result = 31 * result + fallShameIndex;
         result = 31 * result + hyperAggressionIndex;

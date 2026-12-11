@@ -42,6 +42,7 @@ import java.util.List;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import jakarta.annotation.Nullable;
 import megamek.client.bot.princess.BehaviorSettings;
@@ -77,6 +78,7 @@ public class PrincessSettingsBuilder {
     private static final String PRINCESS_RETREAT = "withdrawto";
     private static final String PRINCESS_POSTURE = "posture";
     private static final String PRINCESS_FLEE = "flee";
+    private static final String PRINCESS_RETREAT_WHEN_LOSING = "retreatwhenlosing";
     private static final String PRINCESS_FORCED_WITHDRAW = "forcedwithdraw";
     private static final String PRINCESS_PRIORITY_TARGETS = "prioritytargets";
 
@@ -128,6 +130,9 @@ public class PrincessSettingsBuilder {
     private CardinalEdge withdrawEdge;
 
     private CombatPosture combatPosture;
+
+    @JsonProperty(PRINCESS_RETREAT_WHEN_LOSING)
+    private Boolean isRetreatWhenLosing;
 
     private String description = null;
 
@@ -247,6 +252,9 @@ public class PrincessSettingsBuilder {
         }
         if (withdrawEdge != null) {
             settings.setRetreatEdge(withdrawEdge);
+        }
+        if (isRetreatWhenLosing != null) {
+            settings.setRetreatWhenLosing(isRetreatWhenLosing);
         }
         if (combatPosture != null) {
             settings.setCombatPosture(combatPosture);

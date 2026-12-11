@@ -224,6 +224,8 @@ public class Princess extends BotClient {
 
     // Which of the bot's units withdraw under forced withdrawal. Reach it through getForcedWithdrawalTracker().
     private ForcedWithdrawalTracker forcedWithdrawalTracker;
+    // Whether the whole force judges that it is losing. Reach it through getForceRetreatTracker().
+    private ForceRetreatTracker forceRetreatTracker;
 
     // Carries out the orders players give the bot's units. Reach it through getUnitOrdersFollower().
     private UnitOrdersFollower unitOrdersFollower;
@@ -4764,6 +4766,7 @@ public class Princess extends BotClient {
         super.changePhase(phase);
         if (phase.isLounge()) {
             getForcedWithdrawalTracker().forgetWithdrawingUnits();
+            getForceRetreatTracker().forget();
         }
     }
 
@@ -4775,6 +4778,16 @@ public class Princess extends BotClient {
             forcedWithdrawalTracker = new ForcedWithdrawalTracker(this);
         }
         return forcedWithdrawalTracker;
+    }
+
+    /**
+     * @return the tracker that decides when this bot's whole force is losing and should leave the field
+     */
+    public ForceRetreatTracker getForceRetreatTracker() {
+        if (forceRetreatTracker == null) {
+            forceRetreatTracker = new ForceRetreatTracker(this);
+        }
+        return forceRetreatTracker;
     }
 
     /**
@@ -5038,6 +5051,7 @@ public class Princess extends BotClient {
         updateEnemyHeatMaps();
         updateFriendlyHeatMap();
         updateExperimentalFeatures();
+        getForceRetreatTracker().assessEndOfTurn();
         getMemory().forgetUnitsNoLongerInGame(getGame());
     }
 

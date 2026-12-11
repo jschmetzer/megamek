@@ -35,6 +35,7 @@ package megamek.client.bot.princess;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -125,6 +126,22 @@ class BehaviorSettingsTest {
         Element behaviorElement = behaviorSettings.toXml(document, false);
         BehaviorSettings reloaded = new BehaviorSettings(behaviorElement);
         assertEquals(CombatPosture.DEFEND, reloaded.getCombatPosture(), "toXml/fromXml must round-trip the posture");
+    }
+
+    @Test
+    void retreatWhenLosingDefaultsToOffAndSurvivesCopyAndXml() throws Exception {
+        BehaviorSettings behaviorSettings = new BehaviorSettings();
+        assertFalse(behaviorSettings.isRetreatWhenLosing());
+
+        behaviorSettings.setRetreatWhenLosing(true);
+        assertNotEquals(new BehaviorSettings(), behaviorSettings);
+        assertTrue(behaviorSettings.getCopy().isRetreatWhenLosing());
+
+        DocumentBuilder documentBuilder = MMXMLUtility.newSafeDocumentBuilder();
+        Document document = documentBuilder.newDocument();
+        Element behaviorElement = behaviorSettings.toXml(document, false);
+        BehaviorSettings reloaded = new BehaviorSettings(behaviorElement);
+        assertTrue(reloaded.isRetreatWhenLosing());
     }
 
     @Test
