@@ -46,6 +46,7 @@ import java.util.Vector;
 
 import megamek.client.bot.princess.ForceRetreatTracker.ForceStrength;
 import megamek.common.Player;
+import megamek.common.board.Board;
 import megamek.common.game.Game;
 import megamek.common.units.EjectedCrew;
 import megamek.common.units.Entity;
@@ -200,6 +201,10 @@ class ForceRetreatTrackerTest {
 
     private void playWith(List<Entity> unitsInGame, List<Entity> unitsOutOfGame) {
         Game game = mock(Game.class);
+        Board board = mock(Board.class);
+        when(board.getWidth()).thenReturn(32);
+        when(board.getHeight()).thenReturn(17);
+        when(game.getBoard()).thenReturn(board);
         when(game.getEntitiesVector()).thenReturn(unitsInGame);
         when(game.getOutOfGameEntitiesVector()).thenReturn(new Vector<>(unitsOutOfGame));
         when(game.getCurrentRound()).thenReturn(FIRST_ROUND);
@@ -284,4 +289,11 @@ class ForceRetreatTrackerTest {
         assertFalse(tracker.isRetreating());
     }
     // endregion
+
+    @Test
+    void reportsTheDecisionOnlyOnTheTurnItIsMade() {
+        assertFalse(tracker.assess(new ForceStrength(100, 50, 100), FIRST_ROUND));
+        assertTrue(tracker.assess(new ForceStrength(100, 50, 100), FIRST_ROUND + 1));
+        assertFalse(tracker.assess(new ForceStrength(100, 40, 100), FIRST_ROUND + 2));
+    }
 }

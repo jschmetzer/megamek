@@ -1036,7 +1036,8 @@ public class ArtilleryTargetingControl {
                   owner.getLocalPlayer().getName(), shooter.getDisplayName());
             return returnValue;
         }
-        if (owner.isFallingBack(shooter) && !owner.canShootWhileFallingBack(shooter)) {
+        // healthy units of a retreating force keep firing as they go
+        if (owner.isFleeingOrWithdrawing(shooter) && !owner.canShootWhileFallingBack(shooter)) {
             LOGGER.info("{}: {} is falling back and was not shot at, not firing artillery",
                   owner.getLocalPlayer().getName(), shooter.getDisplayName());
             return returnValue;

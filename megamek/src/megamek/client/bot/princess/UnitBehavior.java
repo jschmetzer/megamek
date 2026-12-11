@@ -119,6 +119,14 @@ public class UnitBehavior {
 
             logDecision(entity, "PLAYER_WAYPOINT", "no reachable waypoint left");
             return BehaviorType.NoPathToDestination;
+        } else if (owner.isRetreatingWithForce(entity)) {
+            if (owner.getClusterTracker().getDestinationCoords(entity, owner.getHomeEdge(entity), true).isEmpty()) {
+                logDecision(entity, "FORCE_RETREAT", "no path to the " + owner.getHomeEdge(entity) + " edge; fights on");
+                return BehaviorType.NoPathToDestination;
+            }
+
+            logDecision(entity, "FORCE_RETREAT", "toward the " + owner.getHomeEdge(entity) + " edge");
+            return BehaviorType.MoveToDestination;
         } else if ((entity instanceof Mek) && ((Mek) entity).isJustMovedIntoIndustrialKillingWater()) {
             if (owner.getClusterTracker().getDestinationCoords(entity, owner.getHomeEdge(entity), true).isEmpty()) {
                 logDecision(entity, "INDUSTRIAL_WATER", "no path to the " + owner.getHomeEdge(entity) + " edge");

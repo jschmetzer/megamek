@@ -3399,7 +3399,40 @@ public class Princess extends BotClient {
     }
 
     boolean wantsToFallBack(final Entity entity) {
-        return getForcedWithdrawalTracker().isWithdrawing(entity) || getFallBack();
+        return getForcedWithdrawalTracker().isWithdrawing(entity) || getFallBack() || isLeavingWithForce(entity);
+    }
+
+    /**
+     * Whether this unit belongs to a force that has judged it is losing (see {@link ForceRetreatTracker}) and goes
+     * with it. A unit following the player's orders keeps them instead.
+     *
+     * @param entity the unit to check
+     *
+     * @return {@code true} if the unit retreats with its force
+     */
+    boolean isRetreatingWithForce(final Entity entity) {
+        if (!getForceRetreatTracker().isRetreating()) {
+            return false;
+        }
+        UnitOrders unitOrders = entity.getUnitOrders();
+        return !(followsUnitOrders() && (unitOrders != null) && !unitOrders.isEmpty());
+    }
+
+    /**
+     * Whether this unit retreats with its force and has a way to the force's edge. One that has none fights on.
+     */
+    boolean isLeavingWithForce(final Entity entity) {
+        return isRetreatingWithForce(entity)
+              && (getUnitBehaviorTracker().getBehaviorType(entity, this) != BehaviorType.NoPathToDestination);
+    }
+
+    /**
+     * Whether this unit is falling back because it was told to flee or is withdrawing crippled. Unlike
+     * {@link #isFallingBack(Entity)}, a healthy unit retreating with its force does not count: it keeps fighting as it
+     * goes.
+     */
+    boolean isFleeingOrWithdrawing(final Entity entity) {
+        return getBehaviorSettings().shouldAutoFlee() || getForcedWithdrawalTracker().isWithdrawing(entity);
     }
 
     /**
@@ -3426,7 +3459,8 @@ public class Princess extends BotClient {
      * @return Whether or not the entity is falling back.
      */
     boolean isFallingBack(final Entity entity) {
-        return getBehaviorSettings().shouldAutoFlee() || getForcedWithdrawalTracker().isWithdrawing(entity);
+        return getBehaviorSettings().shouldAutoFlee() || getForcedWithdrawalTracker().isWithdrawing(entity)
+              || isLeavingWithForce(entity);
     }
 
     /**
@@ -3457,7 +3491,8 @@ public class Princess extends BotClient {
               getHomeEdge(entity), getGame())) {
             return false;
         } else {
-            return getFleeBoard() || getForcedWithdrawalTracker().isWithdrawing(entity);
+            return getFleeBoard() || getForcedWithdrawalTracker().isWithdrawing(entity)
+                  || isRetreatingWithForce(entity);
         }
     }
 
@@ -3961,7 +3996,10 @@ public class Princess extends BotClient {
                     msg = Messages.getString("Princess.withdrawing", entity.getDisplayName());
                 }
                 LOGGER.debug(msg);
-                sendChat(msg, Level.ERROR);
+                // a force that breaks is announced once, not unit by unit
+                if (isFleeingOrWithdrawing(entity)) {
+                    sendChat(msg, Level.ERROR);
+                }
 
                 // If this entity is falling back, able to flee the board, on
                 // its home edge, and must flee, do so.
@@ -3973,7 +4011,8 @@ public class Princess extends BotClient {
 
                 // If we want to flee but cannot, eject the crew - unless the unit is only stopped by heat
                 // it can still shed, in which case it moves again in a turn or two and is worth keeping.
-                if (isImmobilized(entity) && entity.isEjectionPossible()) {
+                // a healthy unit left behind by its retreating force fights on rather than being abandoned
+                if (isImmobilized(entity) && entity.isEjectionPossible() && isFleeingOrWithdrawing(entity)) {
                     if (canRecoverMobility(entity)) {
                         // Name the route that saved it, so the printed numbers always back the claim: a
                         // unit jumping clear of a fire is not out-sinking the heat it is standing in.
@@ -4952,6 +4991,11 @@ public class Princess extends BotClient {
             }
         }
 
+        // a force that has broken leaves by one edge, its crippled units included, unless the player ordered a flee
+        if (getForceRetreatTracker().isRetreating() && !UnitBehavior.isFleeOrdered(this)) {
+            return getForceRetreatTracker().getRetreatEdge();
+        }
+
         // if I am withdrawing under forced withdrawal, my home edge is the "retreat" edge - unless the player has
         // ordered the bot to flee toward an edge, which every unit follows, crippled or not (issue #9038)
         if (getForcedWithdrawalTracker().isWithdrawing(entity) && !UnitBehavior.isFleeOrdered(this)) {
@@ -5051,7 +5095,10 @@ public class Princess extends BotClient {
         updateEnemyHeatMaps();
         updateFriendlyHeatMap();
         updateExperimentalFeatures();
-        getForceRetreatTracker().assessEndOfTurn();
+        if (getForceRetreatTracker().assessEndOfTurn()) {
+            sendChat(Messages.getString("Princess.forceRetreating", getLocalPlayer().getName(),
+                  getForceRetreatTracker().getRetreatEdge()), Level.ERROR);
+        }
         getMemory().forgetUnitsNoLongerInGame(getGame());
     }
 

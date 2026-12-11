@@ -33,9 +33,13 @@
 package megamek.client.bot.princess;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
+import java.util.List;
 
 import megamek.common.Player;
+import megamek.common.board.Board;
+import megamek.common.board.Coords;
 import megamek.common.game.Game;
 import megamek.common.units.EjectedCrew;
 import megamek.common.units.Entity;
@@ -54,7 +58,8 @@ import megamek.logging.MMLogger;
  * is not enough: a force has to have been hurt. Bravery raises the losses it accepts and Self-Preservation lowers
  * them.</p>
  *
- * <p><b>The decision is only logged for now.</b> Nothing acts on {@link #isRetreating()} yet.</p>
+ * <p>Once the force breaks, it picks one edge for all its units (see {@link #chooseRetreatEdge}) and Princess sends
+ * them there; see {@link Princess#isRetreatingWithForce(Entity)}.</p>
  */
 public class ForceRetreatTracker {
     private static final MMLogger LOGGER = MMLogger.create(ForceRetreatTracker.class);
@@ -104,6 +109,7 @@ public class ForceRetreatTracker {
     private boolean hasAssessed = false;
     private int badTurnsInARow = 0;
     private boolean isRetreating = false;
+    private CardinalEdge retreatEdge = CardinalEdge.NONE;
 
     /**
      * @param owner the bot whose force this tracks
@@ -120,28 +126,125 @@ public class ForceRetreatTracker {
         return isRetreating;
     }
 
+    /**
+     * @return the edge the whole force leaves by, once it is retreating; {@link CardinalEdge#NONE} before then
+     */
+    public CardinalEdge getRetreatEdge() {
+        return retreatEdge;
+    }
+
     /** Forgets everything about the battle, when a game ends and the players return to the lobby. */
     void forget() {
         recentRatios.clear();
         hasAssessed = false;
         badTurnsInARow = 0;
         isRetreating = false;
+        retreatEdge = CardinalEdge.NONE;
     }
 
     /**
      * Judges how the battle is going, at the end of a turn. Does nothing for a force that is already leaving or has
      * orders that come first: to cross or flee the map, or to hold its position.
+     *
+     * @return {@code true} if the force decided this turn to retreat, so the decision is announced once
      */
-    void assessEndOfTurn() {
+    boolean assessEndOfTurn() {
         BehaviorSettings settings = owner.getBehaviorSettings();
         if (!settings.isRetreatWhenLosing() || isRetreating) {
-            return;
+            return false;
         }
         if (settings.shouldAutoFlee() || owner.getFallBack() || owner.getHoldPosition()) {
             LOGGER.debug("[ForceRetreat] {} has orders that come first; not judging the battle", owner.getName());
-            return;
+            return false;
         }
-        assess(currentStrength(), owner.getGame().getCurrentRound());
+        if (!assess(currentStrength(), owner.getGame().getCurrentRound())) {
+            return false;
+        }
+        retreatEdge = pickRetreatEdge();
+        LOGGER.info("[ForceRetreat] {} RETREATS toward the {} edge", owner.getName(), retreatEdge);
+        return true;
+    }
+
+    /**
+     * @return the edge the scenario sets for retreating, or else the one {@link #chooseRetreatEdge} picks from where
+     *       the bot's units and the enemies it can see are standing
+     */
+    private CardinalEdge pickRetreatEdge() {
+        CardinalEdge scenarioEdge = owner.getBehaviorSettings().getRetreatEdge();
+        if ((scenarioEdge != CardinalEdge.NEAREST) && (scenarioEdge != CardinalEdge.NONE)) {
+            return scenarioEdge;
+        }
+        Game game = owner.getGame();
+        Player localPlayer = owner.getLocalPlayer();
+        List<Coords> ownPositions = new ArrayList<>();
+        for (Entity unit : owner.getEntitiesOwned()) {
+            if (unit.isDeployed() && (unit.getPosition() != null)) {
+                ownPositions.add(unit.getPosition());
+            }
+        }
+        List<Coords> enemyPositions = new ArrayList<>();
+        for (Entity unit : game.getEntitiesVector()) {
+            if (unit.getOwner().isEnemyOf(localPlayer) && isVisibleEnemy(unit, localPlayer)
+                  && (unit.getPosition() != null)) {
+                enemyPositions.add(unit.getPosition());
+            }
+        }
+        // shortcut: measures against the game's main board only, so a battle across several ground boards may pick a
+        // poor edge; measure on each unit's own board if multi-board battles need this
+        Board board = game.getBoard();
+        return chooseRetreatEdge(ownPositions, enemyPositions, board.getWidth(), board.getHeight());
+    }
+
+    /**
+     * Picks the edge a force leaves by: the nearest edge that its units are, on average, closer to than the enemy is.
+     * If the enemy is closer to every edge, the one where the force is furthest ahead of the enemy.
+     *
+     * @param ownPositions   where the force's units stand
+     * @param enemyPositions where the enemies it can see stand; may be empty
+     * @param width          the board's width in hexes
+     * @param height         the board's height in hexes
+     *
+     * @return the edge to leave by
+     */
+    static CardinalEdge chooseRetreatEdge(List<Coords> ownPositions, List<Coords> enemyPositions, int width,
+          int height) {
+        CardinalEdge bestEdge = CardinalEdge.NONE;
+        boolean isBestAheadOfEnemy = false;
+        double bestScore = Double.MAX_VALUE;
+        for (CardinalEdge edge : List.of(CardinalEdge.WEST, CardinalEdge.EAST, CardinalEdge.NORTH,
+              CardinalEdge.SOUTH)) {
+            double ownDistance = averageDistanceToEdge(ownPositions, edge, width, height);
+            double enemyDistance = enemyPositions.isEmpty() ? Double.MAX_VALUE
+                  : averageDistanceToEdge(enemyPositions, edge, width, height);
+            boolean isAheadOfEnemy = ownDistance < enemyDistance;
+            // ahead of the enemy: the nearer the better; otherwise the less far behind the better
+            double score = isAheadOfEnemy ? ownDistance : (ownDistance - enemyDistance);
+            if ((isAheadOfEnemy && !isBestAheadOfEnemy) || ((isAheadOfEnemy == isBestAheadOfEnemy)
+                  && (score < bestScore))) {
+                bestEdge = edge;
+                bestScore = score;
+                isBestAheadOfEnemy = isAheadOfEnemy;
+            }
+        }
+        return bestEdge;
+    }
+
+    private static double averageDistanceToEdge(List<Coords> positions, CardinalEdge edge, int width, int height) {
+        double total = 0;
+        for (Coords position : positions) {
+            total += switch (edge) {
+                case WEST -> position.getX();
+                case EAST -> width - 1 - position.getX();
+                case NORTH -> position.getY();
+                default -> height - 1 - position.getY();
+            };
+        }
+        return positions.isEmpty() ? 0 : total / positions.size();
+    }
+
+    private static boolean isVisibleEnemy(Entity unit, Player localPlayer) {
+        return !(unit instanceof EjectedCrew) && unit.isDeployed() && !unit.isHidden()
+              && !unit.isSensorReturn(localPlayer);
     }
 
     /**
@@ -149,10 +252,12 @@ public class ForceRetreatTracker {
      *
      * @param strength the strength of both sides at the end of the turn
      * @param round    the round that is ending
+     *
+     * @return {@code true} if the force decided in this turn to retreat
      */
-    void assess(ForceStrength strength, int round) {
+    boolean assess(ForceStrength strength, int round) {
         if (isRetreating) {
-            return;
+            return false;
         }
         // What the bot remembers is not in a save, so a force reloaded in mid-battle would wait out its bad turns again
         boolean isReloadedMidBattle = !hasAssessed && (round > 1);
@@ -160,7 +265,7 @@ public class ForceRetreatTracker {
         if (!strength.isComparable()) {
             badTurnsInARow = 0;
             recentRatios.clear();
-            return;
+            return false;
         }
 
         boolean isGainingGround = isGainingGround(strength.ratioToEnemy());
@@ -180,8 +285,9 @@ public class ForceRetreatTracker {
               String.format("%.2f", strength.ratioToEnemy()), strength.ownRemaining(), strength.enemyVisible(),
               isGainingGround, badTurnsInARow, isHopeless);
         if (isRetreating) {
-            LOGGER.info("[ForceRetreat] {} WOULD RETREAT in round {}", owner.getName(), round);
+            LOGGER.info("[ForceRetreat] {} breaks in round {}", owner.getName(), round);
         }
+        return isRetreating;
     }
 
     /**
@@ -225,7 +331,7 @@ public class ForceRetreatTracker {
             if (!unit.getOwner().isEnemyOf(localPlayer)) {
                 ownStarting += Math.max(0, unit.getInitialBV());
                 ownRemaining += remaining;
-            } else if (unit.isDeployed() && !unit.isHidden() && !unit.isSensorReturn(localPlayer)) {
+            } else if (isVisibleEnemy(unit, localPlayer)) {
                 enemyVisible += remaining;
             }
         }
